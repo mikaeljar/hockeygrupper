@@ -248,9 +248,8 @@ function renderChips(){
 }
 function renderShot(){
   const gs=S.groups.map(g=>({name:g.name,rows:g.rows.filter(r=>r.n.trim())}));
-  const hasR=gs.some(g=>g.rows.some(r=>r.c==='r')),hasG=gs.some(g=>g.rows.some(r=>r.c==='g'));
   const info=S.info.map((f,i)=>f.k.trim()&&infoVal(f,i)?`<div class="si"><b>${esc(f.k)}:</b> ${esc(infoVal(f,i))}</div>`:'').join('');
-  $('shotin').innerHTML=`<h1 class="hd">${esc(S.t)} ${esc(S.d)}</h1><div class="sbar" style="margin-top:12px"></div>${info?`<div class="sinfo">${info}</div>`:''}<div class="sg">${gs.map(g=>`<div><h3 class="hd">${esc(g.name)}: ${g.rows.length}st</h3>${g.rows.map(r=>`<div class="pl ${r.c}"><i></i><span>${esc(r.n)}</span></div>`).join('')||'<div class="pl"><span>–</span></div>'}</div>`).join('')}</div>${hasR||hasG?`<div class="legend">${hasR?'<span><i style="background:var(--red)"></i>Röd</span>':''}${hasG?'<span><i style="background:var(--grn)"></i>Grön</span>':''}</div>`:''}`;
+  $('shotin').innerHTML=`<h1 class="hd">${esc(S.t)} ${esc(S.d)}</h1><div class="sbar" style="margin-top:12px"></div>${info?`<div class="sinfo">${info}</div>`:''}<div class="sg">${gs.map(g=>`<div><h3 class="hd">${esc(g.name)}: ${g.rows.length}st</h3>${g.rows.map(r=>`<div class="pl ${r.c}"><i></i><span>${esc(r.n)}</span></div>`).join('')||'<div class="pl"><span>–</span></div>'}</div>`).join('')}</div>`;
 }
 function renderAll(){
   $('t').value=S.t;$('d').value=S.d;$('roster').value=S.roster.join('\n');$('rows').value=S.rows;

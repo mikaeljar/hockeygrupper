@@ -1,5 +1,5 @@
 /* Offline support. Bump VERSION when files change so phones pick up the new cache. */
-const VERSION = 'hg-v3';
+const VERSION = 'hg-v4';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
