@@ -523,7 +523,7 @@ const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='
 let deferredPrompt=null;
 if(!standalone){
   $('instbox').style.display='block';
-  $('insttxt').textContent=ios?'Öppna sidan i Safari, tryck på Dela-knappen och välj "Lägg till på hemskärmen".':'Tryck på knappen nedan, eller i Chrome: menyn ⋮ och "Lägg till på startskärmen" / "Installera app".';
+  $('insttxt').textContent=ios?(/CriOS/.test(navigator.userAgent)?'Tryck på Dela-ikonen (rutan med pil uppåt) i adressfältet, inte på menyn ⋯. Scrolla ner i listan och välj "Lägg till på hemskärmen", inte "Läslista". Kräver iOS 16.4 eller senare.':'Tryck på Dela-knappen (rutan med pil uppåt) längst ner i Safari. Scrolla ner i listan och välj "Lägg till på hemskärmen".'):'Tryck på knappen nedan, eller i Chrome: menyn ⋮ och "Lägg till på startskärmen" / "Installera app".';
 }
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;$('inst').style.display=''});
 $('inst').onclick=async()=>{if(!deferredPrompt){return}deferredPrompt.prompt();try{await deferredPrompt.userChoice}catch(e){}deferredPrompt=null;$('inst').style.display='none'};
