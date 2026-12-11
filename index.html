@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hockeygrupper</title>
+<meta name="claude:search" content="A mobile-first tool for setting up groups for a hockey practice. Coaches type player names into ruled group tables with autocomplete from a player list, mark each player red or green, move players between groups with two taps, and switch to a clean picture view for a screenshot to share. Looks like a whiteboard line-up sheet on rink ice with red and blue lines.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quick, practical, rink-side; few words, big targets
+   IDEA: the coach's line-up sheet taped to the boards: ruled rows, group boxes
+   PICTURE: the groups themselves, at the top, ready to type into
+   COLOUR and TYPE: rink ice white, goal-line red, blue-line blue; Barlow Condensed (jersey lettering) + Inter
+   LAYOUT: one column on phone, groups side by side when wider; tab bar at the bottom for the thumb */
+:root{color-scheme:light dark;--bg:light-dark(#eef3f8,#0a121d);--card:light-dark(#fff,#132033);--ink:light-dark(#0d1b2a,#e8eef6);--mut:light-dark(#5d6b7c,#8fa0b5);--line:light-dark(#d5dee8,#24344b);--rule:light-dark(#e7edf3,#1b2a3e);--blue:light-dark(#1f5fbf,#5b93f0);--red:#d7263d;--grn:#16955a;--sel:light-dark(#fff4c2,#3a3410)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.hd{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;letter-spacing:.01em}
+.ib{border:0;background:none;width:44px;height:44px;border-radius:10px;font-size:20px;color:var(--mut);flex:none}
+.ib:active{background:var(--rule)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--card);border-bottom:4px solid var(--red);padding:14px max(4vw,14px) 10px;position:relative}
+.top::after{content:"";position:absolute;left:0;right:0;bottom:-12px;height:4px;background:var(--blue);opacity:.85}
+.ttl{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.ttl input{border:0;background:none;padding:2px 0}
+#t{font:700 34px/1.05 "Barlow Condensed",sans-serif;flex:1 1 180px}
+#d{font-size:16px;color:var(--mut);flex:1 1 160px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:44px;padding:0 14px;font-weight:600;font-size:15px}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn:disabled{opacity:.4}
+.note{font-size:13px;color:var(--mut);margin:18px max(4vw,14px) 0}
+</style>
+<section id="v-train">
+<div class="top">
+  <div class="ttl"><input id="t" aria-label="Rubrik"><input id="d" aria-label="Datum och tid" placeholder="Dag och tid"></div>
+  <div class="tools">
+    <button class="btn" id="undo" disabled>Ångra</button>
+    <button class="btn" id="addg">+ Grupp</button>
+    <button class="btn" id="copy">Kopiera som text</button>
+    <button class="btn" id="clear">Ny träning</button>
+  </div>
+</div>
+<p class="note">Exempelnamn är ifyllda. Byt dem under fliken Spelare. Håll fingret på en spelare för att flytta den till en annan grupp.</p>
+
+<style>
+.info{margin:12px max(4vw,14px) 0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.info summary{min-height:48px;display:flex;align-items:center;padding:0 12px;font:700 22px "Barlow Condensed",sans-serif;cursor:pointer;border-bottom:2px solid var(--ink)}
+.ir{display:flex;align-items:center;border-bottom:1px solid var(--rule);min-height:46px;padding-left:12px}
+.ir .k{flex:0 0 42%;max-width:180px;border:0;background:none;font-weight:600;font-size:16px;padding:10px 0}
+.ir .v{flex:1;border:0;background:none;font-size:16px;padding:10px 6px;height:44px}
+.ir .v::placeholder{color:var(--mut)}
+</style>
+<details class="info" open><summary>Info</summary><div id="info"></div><button class="addr" id="addi">+ Rad</button></details>
+
+<style>
+#groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:14px;padding:12px max(4vw,14px)}
+.grp{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.grp.act{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+.gh{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 12px;border-bottom:2px solid var(--ink)}
+.gname{flex:1;border:0;background:none;font:700 24px/1.2 "Barlow Condensed",sans-serif;padding:6px 0}
+.cnt{font-size:13px;color:var(--mut);white-space:nowrap}
+ol{list-style:none;margin:0;padding:0;counter-reset:r}
+.row{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--rule);padding:0 2px 0 8px;min-height:48px;counter-increment:r;position:relative}
+.row::before{content:counter(r);width:18px;font-size:12px;color:var(--mut);text-align:right;flex:none}
+.nm{flex:1;border:0;background:none;font-size:17px;padding:10px 4px;height:46px}
+.nm::placeholder{color:var(--line)}
+.dot{width:34px;height:34px;border-radius:50%;border:2px dashed var(--line);background:none;flex:none;font:700 14px Inter,sans-serif;color:#fff;margin:0 2px}
+.dot.cr{background:var(--red);border:0}.dot.cg{background:var(--grn);border:0}
+.row.dup .nm{color:var(--red);text-decoration:underline wavy var(--red) 1px}
+.row.src{background:var(--sel)}
+body.moving .row:not(.src){cursor:copy}
+body.moving .row:not(.src)::after{content:"";position:absolute;inset:3px;border:2px dashed var(--blue);border-radius:8px;pointer-events:none}
+.addr{width:100%;border:0;background:none;min-height:44px;color:var(--blue);font-weight:600;font-size:15px}
+body.moving .addr{background:color-mix(in srgb,var(--blue) 12%,transparent)}
+</style>
+<div id="groups"></div>
+
+<style>
+.pool{margin:4px max(4vw,14px) 0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 14px 12px}
+.pool summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}
+.pool p{margin:0 0 10px;font-size:14px;color:var(--mut)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--bg);border-radius:22px;min-height:40px;padding:0 14px;font-size:15px}
+.chip:active{background:var(--blue);color:#fff}
+</style>
+<details class="pool" open><summary id="ptitle">Ej placerade</summary><p id="phint"></p><div class="chips" id="chips"></div></details>
+</section>
+
+<style>
+#v-set{display:none;padding:16px max(4vw,14px)}
+#v-set h2{font-size:30px;margin:0 0 4px;line-height:1.05}
+#v-set label{display:block;font-weight:600;margin:16px 0 6px}
+#roster{width:100%;min-height:50vh;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:12px;font-size:16px;line-height:1.7;
+  background-image:linear-gradient(var(--rule) 1px,transparent 1px);background-size:100% 27.2px;background-position:0 11px}
+.sm{font-size:14px;color:var(--mut);margin:4px 0}
+.lnk{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 10px;font-size:16px}
+.improw{display:flex;gap:8px}.improw .lnk{flex:1}.improw .btn{flex:none}
+#rows{width:90px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 10px;font-size:16px}
+</style>
+<section id="v-set">
+  <h2 class="hd">Spelare</h2>
+  <p class="sm">Ett namn per rad. Listan används för förslag när du skriver i grupperna. Allt sparas bara i den här webbläsaren.</p>
+  <label for="roster">Spelarlista <span id="rc" class="sm"></span></label>
+  <textarea id="roster" spellcheck="false"></textarea>
+  <label for="rows">Rader i ny grupp</label>
+  <input id="rows" type="number" min="1" max="30" inputmode="numeric">
+  <label>Dela spelarlistan</label>
+  <p class="sm">Skapar en länk med namnen inbakade. Skicka den i lagets WhatsApp; den som öppnar länken får listan i sin telefon. Inga namn sparas på någon server.</p>
+  <p><button class="btn pri" id="share">Dela spelarlista</button></p>
+  <input id="slink" class="lnk" readonly aria-label="Delningslänk" style="display:none">
+  <label for="imp">Importera från länk</label>
+  <p class="sm">Fungerar länken inte att öppna direkt kan du klistra in den här.</p>
+  <div class="improw"><input id="imp" class="lnk" placeholder="Klistra in länk" autocomplete="off"><button class="btn" id="impb">Importera</button></div>
+  <p style="margin-top:28px"><button class="btn" id="reset">Återställ exempeldata</button></p>
+</section>
+
+<style>
+#v-shot{display:none;min-height:100vh;background:var(--card);padding:22px 16px 30px}
+#v-shot h1{margin:0;font-size:40px;line-height:1}
+#v-shot .when{color:var(--mut);margin:4px 0 14px;font-size:16px}
+.sbar{height:5px;background:var(--red);box-shadow:0 9px 0 var(--blue);margin-bottom:24px;border-radius:2px}
+.sg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(46%,240px),1fr));gap:16px 12px}
+.sg h3{margin:0 0 6px;font-size:24px;border-bottom:2px solid var(--ink)}
+.pl{display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid var(--rule);font-size:17px;font-weight:600}
+.pl i{flex:none;width:18px;height:18px;border-radius:4px;border:2px solid var(--line)}
+.pl.r i{background:var(--red);border-color:var(--red)}.pl.g i{background:var(--grn);border-color:var(--grn)}
+.pl span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sinfo{margin:0 0 22px;font-size:16px;line-height:1.6}.sinfo b{font-weight:700}
+.legend{display:flex;gap:14px;margin-top:20px;font-size:14px;color:var(--mut)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+#hint{position:fixed;left:50%;top:12px;translate:-50% 0;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:20px;font-size:14px;transition:opacity .6s}
+</style>
+<section id="v-shot" aria-label="Bildläge"><div id="shotin"></div><div id="hint">Ta en skärmdump · tryck för att gå tillbaka</div></section>
+
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;min-height:60px;font-weight:600;font-size:15px;color:var(--mut);border-top:3px solid transparent}
+nav button[aria-current=true]{color:var(--blue);border-top-color:var(--blue)}
+body.shot nav,body.shot #toast{display:none}
+#sug{position:fixed;z-index:20;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgb(0 0 0/.18);overflow:hidden;display:none}
+#sug button{display:flex;justify-content:space-between;gap:10px;width:100%;border:0;background:none;text-align:left;min-height:46px;padding:0 14px;font-size:17px;border-bottom:1px solid var(--rule)}
+#sug button:first-child{background:color-mix(in srgb,var(--blue) 10%,transparent)}
+#sug small{color:var(--mut);font-size:13px;white-space:nowrap}
+#toast{position:fixed;left:50%;bottom:76px;translate:-50% 0;background:var(--ink);color:var(--bg);border-radius:12px;padding:6px 6px 6px 14px;display:none;align-items:center;gap:10px;max-width:92vw;z-index:30;font-size:15px}
+#toast button{border:0;background:none;color:inherit;font-weight:700;min-height:40px;padding:0 10px;text-decoration:underline}
+</style>
+<style>
+.row{-webkit-touch-callout:none;transition:background .15s}
+.row.press{background:var(--rule)}
+#shade{position:fixed;inset:0;background:rgb(0 0 0/.35);z-index:40;display:none}
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;background:var(--card);border-radius:18px 18px 0 0;padding:8px 14px calc(14px + env(safe-area-inset-bottom));display:none;max-height:75vh;overflow:auto;box-shadow:0 -10px 30px rgb(0 0 0/.2)}
+#sheet::before{content:"";display:block;width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 10px}
+#sheet h4{margin:0 0 8px;font:700 24px/1.1 "Barlow Condensed",sans-serif}
+#sheet .opt{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:54px;border:1px solid var(--line);background:var(--bg);border-radius:12px;margin:6px 0;padding:0 16px;font-size:17px;font-weight:600;text-align:left}
+#sheet .opt small{font-weight:400;color:var(--mut);font-size:14px}
+#sheet .opt.cur{opacity:.45}
+#sheet .opt.rm{color:var(--red);background:none}
+#sheet .cancel{width:100%;min-height:50px;border:0;background:none;font-weight:600;color:var(--mut);font-size:16px}
+</style>
+<div id="shade"></div>
+<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="shh"></div>
+<div id="sug" role="listbox"></div>
+<div id="toast"><span id="tmsg"></span><button id="tact"></button></div>
+<nav>
+  <button data-v="train" aria-current="true">Träning</button>
+  <button data-v="set">Spelare</button>
+  <button data-v="shot">Bild</button>
+</nav>
+
+<script>
+{
+const KEY='hockeygrupper-v1';
+const SAMPLE=['Alva','Elias','Ebba','Hugo','Maja','Liam','Wilma','Noah','Saga','Oscar L','Elsa','Viktor','Ella','Lucas','Alice','Oliver','Vera','Theo','Freja','Leo'];
+const INFO=[['Utespelare',''],['Målvakter',''],['Isledare',''],['Båset',''],['Station 1',''],['Station 2',''],['Station 3',''],['Målvaktstränare',''],['Hök','']];
+const blank=n=>Array.from({length:n},()=>({n:'',c:''}));
+const fresh=()=>{
+  const g1=blank(6),g2=blank(6);
+  ['Alva','Elias','Ebba','Hugo','Maja','Liam'].forEach((n,i)=>{g1[i]={n,c:i<3?'r':'g'}});
+  ['Wilma','Noah','Saga','Oscar L','Elsa'].forEach((n,i)=>{g2[i]={n,c:i<3?'r':'g'}});
+  const info=INFO.map(([k,v])=>({k,v}));info[1].v='1st (Viktor)';info[2].v='3st (Anna, Johan, Sara)';
+  return {t:'Träning',d:'11 dec',rows:6,roster:SAMPLE.slice(),info,groups:[{name:'Grupp 1',rows:g1},{name:'Grupp 2',rows:g2}]};
+};
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
+if(!S||!Array.isArray(S.groups)){S=fresh()}
+if(!Array.isArray(S.info)){S.info=INFO.map(([k,v])=>({k,v}))}
+const nPl=()=>S.groups.reduce((a,g)=>a+g.rows.filter(r=>r.n.trim()).length,0);
+let act=0,mv=null,hist=[],focusSnap=null,saveT;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>s.trim().toLowerCase();
+const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},150)};
+const snap=()=>JSON.stringify(S);
+const commit=(s)=>{hist.push(s||snap());if(hist.length>40){hist.shift()}$('undo').disabled=false};
+const undo=()=>{if(!hist.length){return}S=JSON.parse(hist.pop());$('undo').disabled=!hist.length;mv=null;document.body.classList.remove('moving');act=Math.min(act,S.groups.length-1);renderAll();save()};
+
+function placed(){
+  const m=new Map();
+  S.groups.forEach((g,gi)=>{g.rows.forEach(r=>{const k=norm(r.n);if(k){m.set(k,(m.get(k)||[]).concat(gi))}})});
+  return m;
+}
+function renderGroups(){
+  const pm=placed();
+  $('groups').innerHTML=S.groups.map((g,gi)=>{
+    const filled=g.rows.filter(r=>r.n.trim()).length;
+    return `<section class="grp${gi===act?' act':''}" data-g="${gi}"><div class="gh"><input class="gname" data-g="${gi}" value="${esc(g.name)}" aria-label="Gruppnamn"><span class="cnt">${filled}st</span>${S.groups.length>2?`<button class="ib" data-act="gdel" data-g="${gi}" aria-label="Ta bort grupp">×</button>`:''}</div><ol>${g.rows.map((r,ri)=>{
+      const dup=r.n.trim()&&(pm.get(norm(r.n))||[]).length>1;
+      const src=mv&&mv.g===gi&&mv.r===ri;
+      return `<li class="row${src?' src':''}${dup?' dup':''}" data-g="${gi}" data-r="${ri}"><button class="dot c${r.c||'0'}" data-act="dot" aria-label="Färg: ${r.c==='r'?'röd':r.c==='g'?'grön':'ingen'}">${r.c?r.c.toUpperCase():''}</button><input class="nm" data-g="${gi}" data-r="${ri}" value="${esc(r.n)}" placeholder="Namn" autocomplete="off" autocapitalize="words" enterkeyhint="next"><button class="ib" data-act="mv" aria-label="Flytta">⇅</button></li>`}).join('')}</ol><button class="addr" data-act="addr" data-g="${gi}">${mv?'Lägg sist i gruppen':'+ Rad'}</button></section>`}).join('');
+}
+function renderInfo(){
+  $('info').innerHTML=S.info.map((f,i)=>`<div class="ir"><input class="k" data-i="${i}" value="${esc(f.k)}" aria-label="Rubrik"><input class="v" data-i="${i}" value="${esc(f.v)}" placeholder="${i===0&&/utespelare/i.test(f.k)?esc(nPl()+'st (auto)'):''}" aria-label="${esc(f.k)}"><button class="ib" data-del="${i}" aria-label="Ta bort rad">×</button></div>`).join('');
+}
+function infoVal(f,i){return f.v.trim()||(i===0&&/utespelare/i.test(f.k)?nPl()+'st':'')}
+function renderChips(){
+  const pm=placed();
+  const free=S.roster.filter(n=>!pm.has(norm(n)));
+  $('ptitle').textContent=`Ej placerade (${free.length})`;
+  $('phint').textContent=free.length?`Tryck på ett namn för att lägga det i ${S.groups[act]?S.groups[act].name:'gruppen'}.`:'Alla spelare i listan är placerade.';
+  $('chips').innerHTML=free.map(n=>`<button class="chip">${esc(n)}</button>`).join('');
+}
+function renderShot(){
+  const gs=S.groups.map(g=>({name:g.name,rows:g.rows.filter(r=>r.n.trim())}));
+  const hasR=gs.some(g=>g.rows.some(r=>r.c==='r')),hasG=gs.some(g=>g.rows.some(r=>r.c==='g'));
+  const info=S.info.map((f,i)=>f.k.trim()&&infoVal(f,i)?`<div class="si"><b>${esc(f.k)}:</b> ${esc(infoVal(f,i))}</div>`:'').join('');
+  $('shotin').innerHTML=`<h1 class="hd">${esc(S.t)} ${esc(S.d)}</h1><div class="sbar" style="margin-top:12px"></div>${info?`<div class="sinfo">${info}</div>`:''}<div class="sg">${gs.map(g=>`<div><h3 class="hd">${esc(g.name)}: ${g.rows.length}st</h3>${g.rows.map(r=>`<div class="pl ${r.c}"><i></i><span>${esc(r.n)}</span></div>`).join('')||'<div class="pl"><span>–</span></div>'}</div>`).join('')}</div>${hasR||hasG?`<div class="legend">${hasR?'<span><i style="background:var(--red)"></i>Röd</span>':''}${hasG?'<span><i style="background:var(--grn)"></i>Grön</span>':''}</div>`:''}`;
+}
+function renderAll(){
+  $('t').value=S.t;$('d').value=S.d;$('roster').value=S.roster.join('\n');$('rows').value=S.rows;
+  $('rc').textContent=`(${S.roster.length})`;
+  renderInfo();renderGroups();renderChips();
+}
+function markDups(){
+  const pm=placed();
+  document.querySelectorAll('.row').forEach(li=>{
+    const r=S.groups[li.dataset.g].rows[li.dataset.r];
+    li.classList.toggle('dup',!!(r.n.trim()&&(pm.get(norm(r.n))||[]).length>1));
+  });
+  document.querySelectorAll('.grp').forEach(el=>{el.querySelector('.cnt').textContent=S.groups[el.dataset.g].rows.filter(r=>r.n.trim()).length+'st'});
+  const v0=document.querySelector('.ir .v[data-i="0"]');if(v0&&/utespelare/i.test(S.info[0].k)){v0.placeholder=nPl()+'st (auto)'}
+}
+let tT;
+function toast(msg,label,fn){
+  $('tmsg').textContent=msg;const b=$('tact');b.textContent=label||'';b.style.display=label?'':'none';b.onclick=()=>{$('toast').style.display='none';fn&&fn()};
+  $('toast').style.display='flex';clearTimeout(tT);if(!mv){tT=setTimeout(()=>{$('toast').style.display='none'},4000)}
+}
+function setAct(gi){if(act!==gi){act=gi;document.querySelectorAll('.grp').forEach(el=>el.classList.toggle('act',+el.dataset.g===gi));renderChips()}}
+function stopMove(){mv=null;document.body.classList.remove('moving');$('toast').style.display='none';renderGroups()}
+function focusRow(gi,ri){const el=document.querySelector(`.nm[data-g="${gi}"][data-r="${ri}"]`);if(el){el.focus()}}
+
+/* suggestions */
+const sug=$('sug');let sugFor=null,sugList=[];
+function showSug(inp){
+  const q=norm(inp.value);sugFor=inp;
+  if(!q){sug.style.display='none';sugList=[];return}
+  const pm=placed(),me=norm(inp.value);
+  sugList=S.roster.filter(n=>{const k=norm(n);return k!==me&&(k.startsWith(q)||k.split(/\s+/).some(w=>w.startsWith(q)))})
+    .sort((a,b)=>(pm.has(norm(a))-pm.has(norm(b)))||a.localeCompare(b,'sv')).slice(0,6);
+  if(!sugList.length){sug.style.display='none';return}
+  sug.innerHTML=sugList.map((n,i)=>{const at=pm.get(norm(n));return `<button data-i="${i}" role="option">${esc(n)}${at?`<small>i ${esc(S.groups[at[0]].name)}</small>`:''}</button>`}).join('');
+  const rc=inp.closest('.row').getBoundingClientRect();
+  sug.style.left=rc.left+'px';sug.style.width=rc.width+'px';sug.style.display='block';
+  const below=window.innerHeight-70-rc.bottom;
+  if(below<sug.offsetHeight+10&&rc.top>sug.offsetHeight){sug.style.top=(rc.top-sug.offsetHeight-4)+'px'}else{sug.style.top=(rc.bottom+4)+'px'}
+}
+function pick(i){
+  if(!sugFor||!sugList[i]){return}
+  const gi=+sugFor.dataset.g,ri=+sugFor.dataset.r;
+  S.groups[gi].rows[ri].n=sugList[i];sugFor.value=sugList[i];sug.style.display='none';save();markDups();renderChips();
+  if(ri+1<S.groups[gi].rows.length){focusRow(gi,ri+1)}else{sugFor.blur()}
+}
+sug.addEventListener('pointerdown',e=>{e.preventDefault()});
+sug.addEventListener('click',e=>{const b=e.target.closest('button');if(b){pick(+b.dataset.i)}});
+
+const G=$('groups');
+G.addEventListener('focusin',e=>{
+  const g=e.target.dataset&&e.target.dataset.g;if(g!==undefined){setAct(+g)}
+  if(e.target.matches('.nm,.gname')){focusSnap=snap()}
+});
+G.addEventListener('focusout',e=>{
+  if(e.target.matches('.nm,.gname')){
+    if(focusSnap&&focusSnap!==snap()){commit(focusSnap)}focusSnap=null;
+    setTimeout(()=>{if(document.activeElement!==sugFor){sug.style.display='none'}},120);
+    markDups();renderChips();
+  }
+});
+G.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.matches('.nm')){S.groups[t.dataset.g].rows[t.dataset.r].n=t.value;showSug(t);save()}
+  if(t.matches('.gname')){S.groups[t.dataset.g].name=t.value;save()}
+});
+G.addEventListener('keydown',e=>{
+  const t=e.target;if(!t.matches('.nm')||e.key!=='Enter'){return}
+  e.preventDefault();
+  if(sug.style.display==='block'&&sugList.length){pick(0);return}
+  const gi=+t.dataset.g,ri=+t.dataset.r;
+  if(ri+1<S.groups[gi].rows.length){focusRow(gi,ri+1)}else{t.blur()}
+});
+G.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');const li=e.target.closest('.row');
+  if(mv){
+    if(b&&b.dataset.act==='addr'){
+      commit();const gi=+b.dataset.g;const it=S.groups[mv.g].rows[mv.r];
+      S.groups[gi].rows.push({...it});S.groups[mv.g].rows[mv.r]={n:'',c:''};
+      const name=it.n;stopMove();save();renderChips();toast(`${name||'Raden'} flyttad`,'Ångra',undo);return;
+    }
+    if(li){
+      e.preventDefault();
+      const gi=+li.dataset.g,ri=+li.dataset.r;
+      if(gi===mv.g&&ri===mv.r){stopMove();return}
+      commit();
+      const a=S.groups[mv.g].rows[mv.r],bR=S.groups[gi].rows[ri];const name=a.n;
+      /* swap names only: the colour belongs to the row, so swapped players take each other's colour */
+      [a.n,bR.n]=[bR.n,a.n];
+      if(!a.n.trim()){a.c=''}stopMove();save();renderChips();toast(`${name||'Raden'} flyttad`,'Ångra',undo);return;
+    }
+    return;
+  }
+  if(!b){return}
+  const act2=b.dataset.act;
+  if(act2==='dot'){
+    commit();const gi=+li.dataset.g,ri=+li.dataset.r;const r=S.groups[gi].rows[ri];
+    r.c=r.c===''?'r':r.c==='r'?'g':'';b.className='dot c'+(r.c||'0');b.textContent=r.c.toUpperCase();
+    b.setAttribute('aria-label','Färg: '+(r.c==='r'?'röd':r.c==='g'?'grön':'ingen'));save();
+  }else if(act2==='mv'){
+    document.activeElement&&document.activeElement.blur();
+    mv={g:+li.dataset.g,r:+li.dataset.r};document.body.classList.add('moving');renderGroups();
+    const n=S.groups[mv.g].rows[mv.r].n;
+    toast(`Flytta ${n||'raden'}: tryck på en rad att byta med`,'Avbryt',stopMove);
+  }else if(act2==='addr'){
+    commit();const gi=+b.dataset.g;S.groups[gi].rows.push({n:'',c:''});save();renderGroups();focusRow(gi,S.groups[gi].rows.length-1);
+  }else if(act2==='gdel'){
+    commit();const gi=+b.dataset.g;const nm=S.groups[gi].name;S.groups.splice(gi,1);act=Math.min(act,S.groups.length-1);save();renderGroups();renderChips();toast(`${nm} borttagen`,'Ångra',undo);
+  }
+});
+
+/* long press on a row opens a sheet to move the player to another group */
+let lp=null,lpFired=false;
+function closeSheet(){$('sheet').style.display='none';$('shade').style.display='none'}
+function openSheet(gi,ri){
+  const r=S.groups[gi].rows[ri];if(!r.n.trim()){return}
+  sug.style.display='none';document.activeElement&&document.activeElement.blur();
+  $('sheet').innerHTML=`<h4 id="shh">Flytta ${esc(r.n)} till</h4>`+S.groups.map((g,i)=>`<button class="opt${i===gi?' cur':''}" data-to="${i}"${i===gi?' disabled':''}>${esc(g.name)}<small>${i===gi?'nuvarande':g.rows.filter(x=>x.n.trim()).length+'st'}</small></button>`).join('')+`<button class="opt rm" data-to="rm">Ta bort från ${esc(S.groups[gi].name)}</button><button class="cancel" data-to="x">Avbryt</button>`;
+  $('sheet').dataset.g=gi;$('sheet').dataset.r=ri;
+  $('shade').style.display='block';$('sheet').style.display='block';
+  try{navigator.vibrate&&navigator.vibrate(25)}catch(err){}
+}
+$('shade').onclick=closeSheet;
+$('sheet').addEventListener('click',e=>{
+  const b=e.target.closest('[data-to]');if(!b){return}
+  const to=b.dataset.to,gi=+$('sheet').dataset.g,ri=+$('sheet').dataset.r;closeSheet();
+  if(to==='x'){return}
+  commit();const it=S.groups[gi].rows[ri];
+  if(to==='rm'){S.groups[gi].rows[ri]={n:'',c:''};save();renderGroups();renderChips();toast(`${it.n} borttagen`,'Ångra',undo);return}
+  const tg=S.groups[+to];let i=tg.rows.findIndex(x=>!x.n.trim());
+  if(i<0){tg.rows.push({n:'',c:''});i=tg.rows.length-1}
+  tg.rows[i]={n:it.n,c:tg.rows[i].c||it.c};S.groups[gi].rows[ri]={n:'',c:''};
+  save();renderGroups();renderChips();toast(`${it.n} → ${tg.name}`,'Ångra',undo);
+});
+const cancelLp=()=>{if(lp){clearTimeout(lp.t);lp.li.classList.remove('press');lp=null}};
+G.addEventListener('pointerdown',e=>{
+  if(mv||e.button>0){return}
+  const li=e.target.closest('.row');if(!li||e.target.closest('[data-act]')){return}
+  if(!S.groups[li.dataset.g].rows[li.dataset.r].n.trim()){return}
+  lpFired=false;cancelLp();
+  lp={li,x:e.clientX,y:e.clientY,t:setTimeout(()=>{li.classList.remove('press');lpFired=true;lp=null;openSheet(+li.dataset.g,+li.dataset.r)},500)};
+  setTimeout(()=>{if(lp&&lp.li===li){li.classList.add('press')}},150);
+});
+G.addEventListener('pointermove',e=>{if(lp&&Math.hypot(e.clientX-lp.x,e.clientY-lp.y)>10){cancelLp()}});
+['pointerup','pointercancel'].forEach(t=>G.addEventListener(t,cancelLp));
+window.addEventListener('scroll',cancelLp,{passive:true});
+G.addEventListener('contextmenu',e=>{if(e.target.closest('.row')){e.preventDefault()}});
+/* swallow the click that ends a long press so the input does not get focus */
+G.addEventListener('click',e=>{if(lpFired){lpFired=false;e.preventDefault();e.stopImmediatePropagation()}},true);
+G.addEventListener('focusin',e=>{if(lpFired&&e.target.matches('.nm')){e.target.blur()}},true);
+$('chips').addEventListener('click',e=>{
+  const c=e.target.closest('.chip');if(!c){return}
+  commit();const g=S.groups[act];let i=g.rows.findIndex(r=>!r.n.trim());
+  if(i<0){g.rows.push({n:'',c:''});i=g.rows.length-1}
+  g.rows[i].n=c.textContent;save();renderGroups();renderChips();
+});
+const IN=$('info');
+IN.addEventListener('focusin',e=>{if(e.target.matches('input')){focusSnap=snap()}});
+IN.addEventListener('focusout',e=>{if(e.target.matches('input')&&focusSnap&&focusSnap!==snap()){commit(focusSnap)}focusSnap=null});
+IN.addEventListener('input',e=>{const t=e.target,f=S.info[t.dataset.i];if(!f){return}if(t.classList.contains('k')){f.k=t.value}else{f.v=t.value}save()});
+IN.addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b){return}commit();S.info.splice(+b.dataset.del,1);save();renderInfo();toast('Rad borttagen','Ångra',undo)});
+$('addi').onclick=()=>{commit();S.info.push({k:'',v:''});save();renderInfo();const k=IN.querySelectorAll('.k');k[k.length-1].focus()};
+$('t').addEventListener('input',e=>{S.t=e.target.value;save()});
+$('d').addEventListener('input',e=>{S.d=e.target.value;save()});
+$('undo').onclick=undo;
+$('addg').onclick=()=>{commit();S.groups.push({name:'Grupp '+(S.groups.length+1),rows:blank(S.rows||6)});act=S.groups.length-1;save();renderGroups();renderChips();
+  const el=document.querySelectorAll('.grp')[act];el&&el.scrollIntoView({behavior:'smooth',block:'start'})};
+$('clear').onclick=()=>{commit();S.groups.forEach(g=>{g.rows=blank(Math.max(S.rows||6,2))});S.info.forEach(f=>{f.v=''});save();renderInfo();renderGroups();renderChips();toast('Grupper och info tömda','Ångra',undo)};
+$('copy').onclick=async()=>{
+  const info=S.info.filter(f=>f.k.trim()).map(f=>`*${f.k.trim()}:* ${infoVal(f,S.info.indexOf(f))}`);
+  const txt=[`*${S.t} ${S.d}:*`].concat(info,['']).concat(S.groups.flatMap(g=>{const rs=g.rows.filter(r=>r.n.trim());return [`*${g.name}: ${rs.length}st*`].concat(rs.map(r=>r.n.trim()+(r.c?` (${r.c.toUpperCase()})`:'')),[''])})).join('\n').trim();
+  try{await navigator.clipboard.writeText(txt);toast('Kopierat – klistra in i WhatsApp')}catch(err){toast('Kunde inte kopiera här')}
+};
+$('roster').addEventListener('input',e=>{
+  const seen=new Set();S.roster=e.target.value.split('\n').map(s=>s.trim()).filter(s=>{const k=s.toLowerCase();if(!s||seen.has(k)){return false}seen.add(k);return true});
+  $('rc').textContent=`(${S.roster.length})`;save();
+});
+$('rows').addEventListener('input',e=>{const v=Math.max(1,Math.min(30,parseInt(e.target.value)||6));S.rows=v;save()});
+$('reset').onclick=()=>{commit();S=fresh();act=0;save();renderAll();toast('Exempeldata återställd','Ångra',undo)};
+
+function view(v){
+  if(mv){stopMove()}
+  sug.style.display='none';$('toast').style.display='none';closeSheet();
+  $('v-train').style.display=v==='train'?'':'none';$('v-set').style.display=v==='set'?'block':'none';$('v-shot').style.display=v==='shot'?'block':'none';
+  document.body.classList.toggle('shot',v==='shot');
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===v));
+  if(v==='train'){renderGroups();renderChips()}
+  if(v==='shot'){renderShot();const h=$('hint');h.style.opacity=1;setTimeout(()=>{h.style.opacity=0},2500)}
+  window.scrollTo(0,0);
+}
+document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b){view(b.dataset.v)}});
+$('v-shot').addEventListener('click',()=>view('train'));
+window.addEventListener('scroll',()=>{if(sugFor&&sug.style.display==='block'){showSug(sugFor)}},{passive:true});
+
+/* roster sharing: names travel in the link hash as base64url UTF-8, never stored on a server */
+const enc=t=>{const b=new TextEncoder().encode(t);let s='';b.forEach(x=>{s+=String.fromCharCode(x)});return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const dec=t=>{const s=atob(t.replace(/-/g,'+').replace(/_/g,'/'));return new TextDecoder().decode(Uint8Array.from(s,c=>c.charCodeAt(0)))};
+function parseLink(str){
+  const m=String(str||'').match(/#spelare=([A-Za-z0-9_-]+)/);if(!m){return null}
+  try{const seen=new Set();return dec(m[1]).split('\n').map(x=>x.trim()).filter(x=>{const k=x.toLowerCase();if(!x||seen.has(k)){return false}seen.add(k);return true})}catch(e){return null}
+}
+$('share').onclick=async()=>{
+  if(!S.roster.length){toast('Spelarlistan är tom');return}
+  const url=location.href.split('#')[0]+'#spelare='+enc(S.roster.join('\n'));
+  const box=$('slink');box.value=url;box.style.display='block';
+  try{if(navigator.share){await navigator.share({title:'Spelarlista',text:`Spelarlista (${S.roster.length} namn)`,url});return}}catch(e){if(e&&e.name==='AbortError'){return}}
+  try{await navigator.clipboard.writeText(url);toast('Länken kopierad – klistra in i WhatsApp')}catch(e){box.select();toast('Kopiera länken i rutan')}
+};
+function offerImport(names){
+  if(!names||!names.length){toast('Hittade ingen spelarlista i länken');return}
+  const cur=new Set(S.roster.map(norm));const nw=names.filter(n=>!cur.has(norm(n))).length;
+  $('sheet').innerHTML=`<h4 id="shh">Spelarlista med ${names.length} namn</h4><p class="sm" style="margin:0 0 6px">${nw} av dem finns inte i din lista.</p><button class="opt" data-imp="merge">Lägg till nya namn<small>behåll mina</small></button><button class="opt" data-imp="replace">Ersätt min lista<small>${S.roster.length} namn idag</small></button><button class="cancel" data-imp="x">Avbryt</button>`;
+  $('sheet').dataset.names=JSON.stringify(names);$('shade').style.display='block';$('sheet').style.display='block';
+}
+$('sheet').addEventListener('click',e=>{
+  const b=e.target.closest('[data-imp]');if(!b){return}
+  const names=JSON.parse($('sheet').dataset.names||'[]');closeSheet();
+  try{history.replaceState(null,'',location.href.split('#')[0])}catch(err){}
+  if(b.dataset.imp==='x'){return}
+  commit();
+  if(b.dataset.imp==='replace'){S.roster=names.slice()}else{const cur=new Set(S.roster.map(norm));names.forEach(n=>{if(!cur.has(norm(n))){S.roster.push(n);cur.add(norm(n))}})}
+  save();$('roster').value=S.roster.join('\n');$('rc').textContent=`(${S.roster.length})`;renderChips();
+  view('set');toast(`Spelarlistan har ${S.roster.length} namn`,'Ångra',undo);
+});
+$('impb').onclick=()=>{offerImport(parseLink($('imp').value));$('imp').value=''};
+renderAll();
+if(/#spelare=/.test(location.hash)){offerImport(parseLink(location.hash))}
+}
+</script>
+</body>
+</html>
