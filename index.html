@@ -247,7 +247,9 @@ function renderChips(){
   $('chips').innerHTML=free.map(n=>`<button class="chip">${esc(n)}</button>`).join('');
 }
 function renderShot(){
-  const gs=S.groups.map(g=>({name:g.name,rows:g.rows.filter(r=>r.n.trim())}));
+  /* picture view groups players by colour: red, green, then no colour; order within a colour is kept */
+  const rank={r:0,g:1,'':2};
+  const gs=S.groups.map(g=>({name:g.name,rows:g.rows.filter(r=>r.n.trim()).map((r,i)=>({r,i})).sort((a,b)=>(rank[a.r.c||'']-rank[b.r.c||''])||(a.i-b.i)).map(x=>x.r)}));
   const info=S.info.map((f,i)=>f.k.trim()&&infoVal(f,i)?`<div class="si"><b>${esc(f.k)}:</b> ${esc(infoVal(f,i))}</div>`:'').join('');
   $('shotin').innerHTML=`<h1 class="hd">${esc(S.t)} ${esc(S.d)}</h1><div class="sbar" style="margin-top:12px"></div>${info?`<div class="sinfo">${info}</div>`:''}<div class="sg">${gs.map(g=>`<div><h3 class="hd">${esc(g.name)}: ${g.rows.length}st</h3>${g.rows.map(r=>`<div class="pl ${r.c}"><i></i><span>${esc(r.n)}</span></div>`).join('')||'<div class="pl"><span>–</span></div>'}</div>`).join('')}</div>`;
 }
