@@ -453,7 +453,7 @@ $('share').onclick=async()=>{
   if(!S.roster.length){toast('Spelarlistan är tom');return}
   const url=location.href.split('#')[0]+'#spelare='+enc(S.roster.join('\n'));
   const box=$('slink');box.value=url;box.style.display='block';
-  try{if(navigator.share){await navigator.share({title:'Spelarlista',text:`Spelarlista (${S.roster.length} namn)`,url});return}}catch(e){if(e&&e.name==='AbortError'){return}}
+  try{if(navigator.share){await navigator.share({url});return}}catch(e){if(e&&e.name==='AbortError'){return}}
   try{await navigator.clipboard.writeText(url);toast('Länken kopierad – klistra in i WhatsApp')}catch(e){box.select();toast('Kopiera länken i rutan')}
 };
 function offerImport(names){
@@ -494,7 +494,7 @@ function offerTraining(tr){
 }
 const shareUrl=async(url,title,text)=>{
   const box=$('slink');box.value=url;
-  try{if(navigator.share){await navigator.share({title,text,url});return}}catch(e){if(e&&e.name==='AbortError'){return}}
+  try{if(navigator.share){await navigator.share({url});return}}catch(e){if(e&&e.name==='AbortError'){return}}
   try{await navigator.clipboard.writeText(url);toast('Länken kopierad – klistra in i WhatsApp')}catch(e){view('set');box.style.display='block';box.select();toast('Kopiera länken i rutan')}
 };
 $('sheet').addEventListener('click',async e=>{
