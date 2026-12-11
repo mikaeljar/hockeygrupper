@@ -50,7 +50,6 @@ button{cursor:pointer}
 .btn{border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:44px;padding:0 14px;font-weight:600;font-size:15px}
 .btn.pri{background:var(--blue);border-color:var(--blue);color:var(--onblue)}
 .btn:disabled{opacity:.4}
-.note{font-size:13px;color:var(--mut);margin:18px max(4vw,14px) 0}
 </style>
 <section id="v-train">
 <div class="top">
@@ -62,10 +61,9 @@ button{cursor:pointer}
     <button class="btn" id="clear">Ny träning</button>
   </div>
 </div>
-<p class="note">Exempelnamn är ifyllda. Byt dem under fliken Spelare. Håll fingret på en spelare för att flytta den till en annan grupp.</p>
 
 <style>
-.info{margin:12px max(4vw,14px) 0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.info{margin:16px max(4vw,14px) 0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .info summary{min-height:48px;display:flex;align-items:center;padding:0 12px;font:700 22px "Barlow Condensed",sans-serif;cursor:pointer;border-bottom:2px solid var(--ink)}
 .ir{display:flex;align-items:center;border-bottom:1px solid var(--rule);min-height:46px;padding-left:12px}
 .ir .k{flex:0 0 42%;max-width:180px;border:0;background:none;font-weight:600;font-size:16px;padding:10px 0}
@@ -138,7 +136,6 @@ body.moving .addr{background:color-mix(in srgb,var(--blue) 12%,transparent)}
   <p class="sm" id="insttxt"></p>
   <p><button class="btn pri" id="inst" style="display:none">Installera appen</button></p>
   </div>
-  <p style="margin-top:28px"><button class="btn" id="reset">Återställ exempeldata</button></p>
 </section>
 
 <style>
@@ -197,16 +194,12 @@ body.shot nav,body.shot #toast{display:none}
 <script>
 {
 const KEY='hockeygrupper-v1';
-const SAMPLE=['Alva','Elias','Ebba','Hugo','Maja','Liam','Wilma','Noah','Saga','Oscar L','Elsa','Viktor','Ella','Lucas','Alice','Oliver','Vera','Theo','Freja','Leo'];
 const INFO=[['Utespelare',''],['Målvakter',''],['Isledare',''],['Båset',''],['Station 1',''],['Station 2',''],['Station 3',''],['Målvaktstränare',''],['Hök','']];
 const blank=n=>Array.from({length:n},()=>({n:'',c:''}));
-const fresh=()=>{
-  const g1=blank(6),g2=blank(6);
-  ['Alva','Elias','Ebba','Hugo','Maja','Liam'].forEach((n,i)=>{g1[i]={n,c:i<3?'r':'g'}});
-  ['Wilma','Noah','Saga','Oscar L','Elsa'].forEach((n,i)=>{g2[i]={n,c:i<3?'r':'g'}});
-  const info=INFO.map(([k,v])=>({k,v}));info[1].v='1st (Viktor)';info[2].v='3st (Anna, Johan, Sara)';
-  return {t:'Träning',d:'11 dec',rows:6,roster:SAMPLE.slice(),info,groups:[{name:'Grupp 1',rows:g1},{name:'Grupp 2',rows:g2}]};
-};
+/* today's date as "11 dec", local time */
+const today=()=>{const d=new Date();return d.getDate()+' '+['jan','feb','mar','apr','maj','jun','jul','aug','sep','okt','nov','dec'][d.getMonth()]};
+/* a new user starts empty: two groups of 6 rows, info headings without values, no players */
+const fresh=()=>({t:'Träning',d:today(),rows:6,roster:[],info:INFO.map(([k,v])=>({k,v})),groups:[{name:'Grupp 1',rows:blank(6)},{name:'Grupp 2',rows:blank(6)}]});
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
 if(!S||!Array.isArray(S.groups)){S=fresh()}
@@ -243,7 +236,7 @@ function renderChips(){
   const pm=placed();
   const free=S.roster.filter(n=>!pm.has(norm(n)));
   $('ptitle').textContent=`Ej placerade (${free.length})`;
-  $('phint').textContent=free.length?`Tryck på ett namn för att lägga det i ${S.groups[act]?S.groups[act].name:'gruppen'}.`:'Alla spelare i listan är placerade.';
+  $('phint').textContent=!S.roster.length?'Spelarlistan är tom. Lägg in namn under fliken Spelare, eller importera en delad lista där.':free.length?`Tryck på ett namn för att lägga det i ${S.groups[act]?S.groups[act].name:'gruppen'}.`:'Alla spelare i listan är placerade.';
   $('chips').innerHTML=free.map(n=>`<button class="chip">${esc(n)}</button>`).join('');
 }
 function renderShot(){
@@ -418,7 +411,7 @@ $('d').addEventListener('input',e=>{S.d=e.target.value;save()});
 $('undo').onclick=undo;
 $('addg').onclick=()=>{commit();S.groups.push({name:'Grupp '+(S.groups.length+1),rows:blank(S.rows||6)});act=S.groups.length-1;save();renderGroups();renderChips();
   const el=document.querySelectorAll('.grp')[act];el&&el.scrollIntoView({behavior:'smooth',block:'start'})};
-$('clear').onclick=()=>{commit();S.groups.forEach(g=>{g.rows=blank(Math.max(S.rows||6,2))});S.info.forEach(f=>{f.v=''});save();renderInfo();renderGroups();renderChips();toast('Grupper och info tömda','Ångra',undo)};
+$('clear').onclick=()=>{commit();S.groups.forEach(g=>{g.rows=blank(Math.max(S.rows||6,2))});S.info.forEach(f=>{f.v=''});S.d=today();$('d').value=S.d;save();renderInfo();renderGroups();renderChips();toast('Grupper och info tömda','Ångra',undo)};
 $('copy').onclick=async()=>{
   const info=S.info.filter(f=>f.k.trim()).map(f=>`*${f.k.trim()}:* ${infoVal(f,S.info.indexOf(f))}`);
   const txt=[`*${S.t} ${S.d}:*`].concat(info,['']).concat(S.groups.flatMap(g=>{const rs=g.rows.filter(r=>r.n.trim());return [`*${g.name}: ${rs.length}st*`].concat(rs.map(r=>r.n.trim()+(r.c?` (${r.c.toUpperCase()})`:'')),[''])})).join('\n').trim();
@@ -429,7 +422,6 @@ $('roster').addEventListener('input',e=>{
   $('rc').textContent=`(${S.roster.length})`;save();
 });
 $('rows').addEventListener('input',e=>{const v=Math.max(1,Math.min(30,parseInt(e.target.value)||6));S.rows=v;save()});
-$('reset').onclick=()=>{commit();S=fresh();act=0;save();renderAll();toast('Exempeldata återställd','Ångra',undo)};
 
 function view(v){
   if(mv){stopMove()}
