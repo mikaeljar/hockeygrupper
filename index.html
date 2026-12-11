@@ -57,7 +57,7 @@ button{cursor:pointer}
   <div class="tools">
     <button class="btn" id="undo" disabled>Ångra</button>
     <button class="btn" id="addg">+ Grupp</button>
-    <button class="btn" id="copy">Kopiera som text</button>
+    <button class="btn" id="copy">Dela</button>
     <button class="btn" id="clear">Ny träning</button>
   </div>
 </div>
@@ -129,7 +129,7 @@ body.moving .addr{background:color-mix(in srgb,var(--blue) 12%,transparent)}
   <p><button class="btn pri" id="share">Dela spelarlista</button></p>
   <input id="slink" class="lnk" readonly aria-label="Delningslänk" style="display:none">
   <label for="imp">Importera från länk</label>
-  <p class="sm">Fungerar länken inte att öppna direkt kan du klistra in den här.</p>
+  <p class="sm">Gäller både spelarlista och träning. Fungerar länken inte att öppna direkt kan du klistra in den här.</p>
   <div class="improw"><input id="imp" class="lnk" placeholder="Klistra in länk" autocomplete="off"><button class="btn" id="impb">Importera</button></div>
   <div id="instbox" style="display:none">
   <label>Spara som app</label>
@@ -412,7 +412,12 @@ $('undo').onclick=undo;
 $('addg').onclick=()=>{commit();S.groups.push({name:'Grupp '+(S.groups.length+1),rows:blank(S.rows||6)});act=S.groups.length-1;save();renderGroups();renderChips();
   const el=document.querySelectorAll('.grp')[act];el&&el.scrollIntoView({behavior:'smooth',block:'start'})};
 $('clear').onclick=()=>{commit();S.groups.forEach(g=>{g.rows=blank(Math.max(S.rows||6,2))});S.info.forEach(f=>{f.v=''});S.d=today();$('d').value=S.d;save();renderInfo();renderGroups();renderChips();toast('Grupper och info tömda','Ångra',undo)};
-$('copy').onclick=async()=>{
+$('copy').onclick=()=>{
+  const n=nPl();
+  $('sheet').innerHTML=`<h4 id="shh">Dela träningen</h4><button class="opt" data-share="link">Dela som länk<small>${S.groups.length} grupper · ${n}st</small></button><p class="sm" style="margin:0 4px 8px">Mottagaren får en egen kopia att visa och ändra i. Dina grupper påverkas inte.</p><button class="opt" data-share="text">Kopiera som text<small>WhatsApp-format</small></button><button class="cancel" data-share="x">Avbryt</button>`;
+  $('shade').style.display='block';$('sheet').style.display='block';
+};
+async function copyText(){
   const info=S.info.filter(f=>f.k.trim()).map(f=>`*${f.k.trim()}:* ${infoVal(f,S.info.indexOf(f))}`);
   const txt=[`*${S.t} ${S.d}:*`].concat(info,['']).concat(S.groups.flatMap(g=>{const rs=g.rows.filter(r=>r.n.trim());return [`*${g.name}: ${rs.length}st*`].concat(rs.map(r=>r.n.trim()+(r.c?` (${r.c.toUpperCase()})`:'')),[''])})).join('\n').trim();
   try{await navigator.clipboard.writeText(txt);toast('Kopierat – klistra in i WhatsApp')}catch(err){toast('Kunde inte kopiera här')}
@@ -467,7 +472,51 @@ $('sheet').addEventListener('click',e=>{
   save();$('roster').value=S.roster.join('\n');$('rc').textContent=`(${S.roster.length})`;renderChips();
   view('set');toast(`Spelarlistan har ${S.roster.length} namn`,'Ångra',undo);
 });
-$('impb').onclick=()=>{offerImport(parseLink($('imp').value));$('imp').value=''};
+/* whole practice in a link: title, date, info and groups with colours; the receiver gets an own copy */
+const packT=()=>({t:S.t,d:S.d,i:S.info.map(f=>[f.k,f.v]),g:S.groups.map(g=>[g.name,g.rows.map(r=>r.c?[r.n,r.c]:[r.n])])});
+function parseTraining(str){
+  const m=String(str||'').match(/#traning=([A-Za-z0-9_-]+)/);if(!m){return null}
+  try{
+    const o=JSON.parse(dec(m[1]));if(!o||!Array.isArray(o.g)){return null}
+    const str2=v=>typeof v==='string'?v:'';
+    const groups=o.g.filter(Array.isArray).map(([name,rows])=>({name:str2(name)||'Grupp',rows:(Array.isArray(rows)?rows:[]).filter(Array.isArray).map(r=>({n:str2(r[0]),c:r[1]==='r'||r[1]==='g'?r[1]:''}))}));
+    groups.forEach(g=>{if(!g.rows.length){g.rows=blank(S.rows||6)}});
+    while(groups.length<2){groups.push({name:'Grupp '+(groups.length+1),rows:blank(S.rows||6)})}
+    const info=Array.isArray(o.i)?o.i.filter(Array.isArray).map(f=>({k:str2(f[0]),v:str2(f[1])})):S.info;
+    return {t:str2(o.t)||'Träning',d:str2(o.d),info,groups};
+  }catch(e){return null}
+}
+function offerTraining(tr){
+  if(!tr){toast('Hittade ingen träning i länken');return}
+  const n=tr.groups.reduce((a,g)=>a+g.rows.filter(r=>r.n.trim()).length,0);
+  $('sheet').innerHTML=`<h4 id="shh">${esc(tr.t)} ${esc(tr.d)}</h4><p class="sm" style="margin:0 0 6px">${tr.groups.length} grupper · ${n} spelare</p><button class="opt" data-tr="open">Öppna träningen<small>ersätter dina grupper</small></button><button class="cancel" data-tr="x">Avbryt</button>`;
+  $('sheet').dataset.tr=JSON.stringify(tr);$('shade').style.display='block';$('sheet').style.display='block';
+}
+const shareUrl=async(url,title,text)=>{
+  const box=$('slink');box.value=url;
+  try{if(navigator.share){await navigator.share({title,text,url});return}}catch(e){if(e&&e.name==='AbortError'){return}}
+  try{await navigator.clipboard.writeText(url);toast('Länken kopierad – klistra in i WhatsApp')}catch(e){view('set');box.style.display='block';box.select();toast('Kopiera länken i rutan')}
+};
+$('sheet').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-share],[data-tr]');if(!b){return}
+  if(b.dataset.share){
+    closeSheet();
+    if(b.dataset.share==='text'){await copyText()}
+    else if(b.dataset.share==='link'){await shareUrl(location.href.split('#')[0]+'#traning='+enc(JSON.stringify(packT())),`${S.t} ${S.d}`,`${S.t} ${S.d} – grupper`)}
+    return;
+  }
+  const tr=JSON.parse($('sheet').dataset.tr||'null');closeSheet();
+  try{history.replaceState(null,'',location.href.split('#')[0])}catch(err){}
+  if(b.dataset.tr!=='open'||!tr){return}
+  commit();
+  S.t=tr.t;S.d=tr.d;S.info=tr.info;S.groups=tr.groups;act=0;
+  /* names not in the roster are added so autocomplete knows them */
+  const cur=new Set(S.roster.map(norm));let added=0;
+  tr.groups.forEach(g=>g.rows.forEach(r=>{const k=norm(r.n);if(k&&!cur.has(k)){S.roster.push(r.n.trim());cur.add(k);added++}}));
+  save();renderAll();view('train');
+  toast(added?`Träningen öppnad · ${added} nya namn i spelarlistan`:'Träningen öppnad','Ångra',undo);
+});
+$('impb').onclick=()=>{const v=$('imp').value;$('imp').value='';if(/#traning=/.test(v)){offerTraining(parseTraining(v))}else{offerImport(parseLink(v))}};
 /* install as app: Android gets a button, iPhone gets instructions; hidden once installed */
 const standalone=(()=>{try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}})();
 const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -482,6 +531,7 @@ window.addEventListener('appinstalled',()=>{$('instbox').style.display='none';to
 if('serviceWorker' in navigator&&location.protocol==='https:'){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
 renderAll();
 if(/#spelare=/.test(location.hash)){offerImport(parseLink(location.hash))}
+else if(/#traning=/.test(location.hash)){offerTraining(parseTraining(location.hash))}
 }
 </script>
 </body>
